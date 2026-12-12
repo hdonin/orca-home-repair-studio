@@ -1,0 +1,54 @@
+name: Publish Orca Home Repair Studio
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install NumPy & rectpack
+        run: pip install numpy rectpack
+      - name: Pre-Publish Quality & Low-Risk Guards
+        run: |
+          python3 -m py_compile orca_home_repair_studio_any.py
+          python3 orca_home_repair_studio_any.py
+          python3 - << 'PY'
+          import os, re, subprocess, tempfile, importlib.util
+          fn = "orca_home_repair_studio_any.py"
+          size_kb = os.path.getsize(fn) / 1024.0
+          assert size_kb < 990.0, f"File too large: {size_kb:.1f} KB"
+          src = open(fn, encoding="utf-8").read()
+          assert "Home Repair" in src, "PLUGIN_NAME mismatch"
+          for tok in ["socket", "urllib", "requests", "subprocess", "project_settings.config"]:
+              assert tok not in src.lower(), f"Forbidden token: {tok}"
+          spec = importlib.util.spec_from_file_location("p", fn)
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          html = mod.HomeRepairController.render_html()
+          js = "\n".join(re.findall(r"<script[^>]*>(.*?)</script>", html, re.S))
+          with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+              f.write(js)
+              p = f.name
+          r = subprocess.run(["node", "--check", p], capture_output=True, text=True)
+          assert r.returncode == 0, r.stderr
+          PY
+      - name: Publish to Orca Cloud (OIDC)
+        uses: OrcaSlicer/orca-plugin-publish-action@v1
+        with:
+          plugin-file: orca_home_repair_studio_any.py
+          icon-file: icon.png
