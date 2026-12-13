@@ -1,43 +1,52 @@
-# Orca Home Repair & Spare Parts Studio
+# Orca Home Repair & Spare Parts Studio v1.5.0
 
-**100% Offline, Parametric Household Repair & Spare Parts Generator for OrcaSlicer 2.5+ (16 Studios)** — by **SevenLabs 3D** (`@sevenlabs3d`).
+**100% Offline Parametric Household Repair & Spare Parts Studio for OrcaSlicer 2.5+** (by **@sevenlabs3d**)
 
-Generate watertight, print-ready `.3MF` and `.STL` replacement parts in seconds with zero external dependencies, zero cloud uploads, and strict **Low Risk** compliance.
+Generate watertight (`0 open edges`), precision-fit household spare parts with a live interactive 3D viewport, **Fit & Tolerance Pro** controls, **1-Click Test Fit Ring** calibration gauges, **Embossed / Debossed / Flush Multicolor AMS** personalization (accented text, 12 built-in geometric Home Icons, or uploaded PNG/JPG/SVG images), and a **Visual Repair Plate Kit Builder** powered by `rectpack`.
 
-## 16 Built-In Repair Studios
-### Furniture & Doors
-1. **Chair & Table Leg Caps / Tube Plugs** — Round or square outer caps (with optional felt pad recess) and internal ribbed tube plugs.
-2. **Cabinet Shelf Pins (Batch 1–12×)** — L-shape, spoon, or cylindrical dowel pins with batch plate layout.
-3. **Cabinet / Drawer Handle Pull** — Modern T-bar or flush arch pull with M4 screw pilot bores and customizable hole spacing.
-4. **Wardrobe Rail & Bed Slat Brackets** — Heavy-duty closet rod end brackets and bed slat holder caps.
-5. **Furniture Leveler Shims (Batch 1–6×)** — Ribbed anti-slip leveling wedges for tables, cabinets, and appliances.
-6. **Door Stop Wedge** — Anti-slip ribbed wedge sized to your exact floor gap.
-7. **Curtain Rod Wall Bracket & Track C-Rings** — Cantilever wall U-brackets or batch track C-rings.
-8. **Picture Frame / Mirror Retaining Clips (Batch 2–8×)** — Z-offset retaining clips with screw hole collar.
+---
 
-### Desk, Cables & Electronics
-9. **2-Piece Desk Cable Grommet** — Flanged sleeve + snap-in slotted cable lid.
-10. **Power Strip / Router Under-Desk & Wall Mount (Pair)** — Matched C-channel brackets with screw ears.
-11. **Under-Desk Cable Clip / J-Channel Tray** — Multi-slot snap-in cable comb or side-entry J-channel cord tray.
+## Highlights in v1.5.0
 
-### Kitchen, Bath, Car & Appliances
-12. **Sink / Shower Drain Strainer** — Flanged basket strainer with radial drainage slots and lift knob.
-13. **Toilet Seat Bumper Pads (Batch 1–4×)** — Replacement bumpers with optional bottom snap-in studs.
-14. **Appliance / Stove D-Shaft Knob** — Fluted replacement knob with D-shaft bore and top pointer bar.
-15. **Vacuum / Hose Cone Adapter** — Tapered reducer connecting any two hose diameters with optional grip ribs.
-16. **Car Cup Holder Adapter** — Tapered base to oversized bottle/Stanley mug expander.
+- **Interactive Real 3D Viewport**: Shaded 3D orbit canvas (`Orbit`, `Top`, `Front`, `Bottom`, scroll zoom, `Z = 0` PEI build plate grid), live external dimensions (`X × Y × Z mm`), filament weight estimator (`PLA`, `PETG`, `TPU`, `ABS`), and thin-wall (`< 1.2 mm`) safety alerts.
+- **Fit & Tolerance Pro + 1-Click Test Fit Ring**: Tolerance presets (`Press -0.1 mm`, `Snug 0.0 mm`, `Slide +0.25 mm`, or custom), wall thickness, chamfer/lip, reinforcement/anti-slip ribs, and a 1-click `3.2 mm` calibration ring matching your active part's exact mating interface.
+- **Direct Part Personalization (Text, Home Icons & Uploaded Images)**: Available automatically on customizable studios (`Appliance Knob`, `Cabinet Handle`, `Furniture Shim`, `Door Stop`, `Desk Grommet`, `Leg Cap`, `Cup Adapter`) with `Embossed`, `Debossed`, and `Flush Multicolor AMS` 2-color `.3MF` assemblies, full accented Latin text (`ÁÉÍÓÚÃÕÇ`), 12 crisp vector Home Icons (`Flame`, `Oven`, `Snow`, `Fan`, `Power`, `Bolt`, `Water`, `Tools`, `Kitchen`, `Closet`, `Heart`, `Star`), and `PNG / JPG / SVG` image upload with threshold & invert controls.
+- **Advanced Per-Part Engineering Controls**:
+  - **Appliance / Stove Knob**: `D-Shaft`, `Half-Moon`, `Splined 12T`, `Round` shafts; `Knurled`, `Wing`, `Smooth` grips; top pointer bar.
+  - **Leg Cap & Door Stop**: `Round`, `Square`, `Rectangular` profiles + TPU anti-slip bottom grooves.
+  - **Cabinet / Drawer Handle**: Quick standard hole spacing (`64 / 96 / 128 / 160 mm`), `M4 Through`, `Recessed`, or `Solid` bores, `Bar / Arch / Chamfered` profiles.
+  - **Vacuum & Car Cup Adapters**: Independent Ø1/Ø2, height, wall thickness, and retention ribs.
+- **Visual Repair Plate Kit Builder (`rectpack`)**: Live 2D bed nesting preview (`Bed W × H`, spacing, `10 mm` safe margin) with independent per-item `.3MF` assemblies preserving multicolor parts per item.
+- **1-Click Home Fixes + Portable Projects**: 6 instant household repair presets + named `localStorage` gallery + `.JSON` Export/Import + 7 UI languages (`EN, PT, ES, DE, FR, ZH, JA`).
 
-## More SevenLabs 3D Plugins for OrcaSlicer
-- [Orca AI Optimizer Pro](https://github.com/hdonin/orca-ai-optimizer-pro)
-- [Orca Customizer Studio](https://github.com/hdonin/orca-customizer-studio)
-- [Orca Image to 3MF Studio](https://github.com/hdonin/orca-image-to-3mf-studio)
-- [Orca Keycap & Clicker Studio](https://github.com/hdonin/orca-keycap-clicker-studio)
-- [Orca Mechanical Parts Studio](https://github.com/hdonin/orca-mechanical-parts-studio)
-- [Orca Gridfinity Studio](https://github.com/hdonin/orca-gridfinity-studio)
-- [Orca Honeycomb Storage Wall (HSW) Studio](https://github.com/hdonin/orca-hsw-studio)
-- [Orca 3MF Cleaner & Color Splitter](https://github.com/hdonin/orca-3mf-cleaner-splitter)
-- [Orca Lithophane Studio](https://github.com/hdonin/orca-lithophane-studio)
+---
 
-## Auto-Nest Repair Plate Kit (`rectpack`)
-- **Universal Plate Qty (`1–12×`)**: Replicate any spare part directly onto the build plate with automatic 90° rotation, `4 mm` spacing, `Z = 0` grounding, and XY centering.
-- **Mixed Multi-Studio Repair Kit**: Queue parts from different studios (e.g., `4× Chair Leg Cap` + `2× Door Stop` + `2× Wardrobe Bracket`) and export one single auto-nested multi-object `.3MF` or `.STL` plate.
+## Included 16 Parametric Studios
+
+1. Chair / Table Leg Cap & Tube Plug (Round / Square / Rectangular)
+2. Cabinet Shelf Support Pins (L-Shape / Spoon / Cylindrical, 1–12×)
+3. Cabinet / Drawer Handle Pull (64 / 96 / 128 / 160 mm+)
+4. Wardrobe Rail & Bed Slat Bracket
+5. Furniture Leveler Shims (1–6×)
+6. Door Stop Wedge (Standard / TPU Anti-Slip Grooved / Reinforced Heel)
+7. Curtain Rod Wall U-Bracket & Track C-Rings
+8. Picture Frame / Mirror Z-Offset Retaining Clips (2–8×)
+9. 2-Piece Desk Cable Grommet (Flanged Sleeve + Snap Lid)
+10. Power Strip / Router Under-Desk Mounts (Matched Pair)
+11. Under-Desk Cable Comb Clip & J-Channel Cord Tray
+12. Sink / Shower Drain Strainer
+13. Toilet Seat Replacement Bumper Pads (1–4×)
+14. Appliance / Stove Replacement Knob (D-Shaft / Half-Moon / Splined / Round)
+15. Vacuum Cleaner / Dust Collector Hose Reducer Adapter
+16. Car Cup Holder Adapter (Stanley / Large Bottle)
+
+---
+
+## Security & Architecture
+
+- **100% Offline & Strictly Low-Risk**: Zero network calls, zero telemetry, zero forbidden APIs, zero runtime audit popups.
+- **Watertight Geometry**: Verified across 23 automated self-tests (`0 open edges`, JSON-safe 3D preview).
+
+## License
+
+MIT License — © 2026 SevenLabs 3D (`@sevenlabs3d`)

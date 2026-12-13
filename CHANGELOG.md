@@ -1,10 +1,12 @@
 # Changelog
 
+## v1.5.0 (2026-12-13)
+- Added interactive real 3D shaded orbit viewport (`Orbit`, `Top`, `Front`, `Bottom`, scroll zoom, `Z = 0` PEI grid), live `X × Y × Z mm` dimensions, `PLA/PETG/TPU/ABS` gram estimator, and thin-wall (`< 1.2 mm`) warning.
+- Added **Fit & Tolerance Pro** (`Press -0.1`, `Snug 0.0`, `Slide +0.25`, custom tolerance, wall, chamfer, ribs) and **1-Click Test Fit Ring** (`3.2 mm` calibration gauge).
+- Added direct **Part Personalization** (`Off`, `Embossed`, `Debossed`, `Flush Multicolor AMS`) on compatible studios with full accented Latin text, 12 built-in geometric Home Icons, and `PNG / JPG / SVG` image upload with threshold & invert controls.
+- Expanded per-part engineering controls for Appliance Knobs (`D-Shaft`, `Half-Moon`, `Splined 12T`, `Round`; `Knurled`, `Wing`, `Smooth`), Leg Caps (`Round`, `Square`, `Rectangular` + TPU grooves), Door Stops (`TPU Anti-Slip Grooved`), Cabinet Handles (`64/96/128/160 mm`, `M4 Through` / `Recessed` / `Solid`, `Chamfered`), and Vacuum / Cup Adapters.
+- Added **Visual Repair Plate Kit Builder** modal with live 2D bed nesting preview (`10 mm` safe margin) and independent per-item multicolor `.3MF` assemblies.
+- Added **1-Click Home Fixes** recipe strip, named `localStorage` Projects gallery, `.JSON` Export/Import, and prominent export toast notifications.
+
 ## v1.0.0 (2026-12-12)
-- Initial release of **Orca Home Repair & Spare Parts Studio** (100% offline, strictly Low-risk, zero audit popups) with **16 parametric watertight repair studios**:
-  - **Furniture & Doors:** Chair/Table Leg Caps & Tube Plugs, Cabinet Shelf Pins (Batch 1–12×), Cabinet/Drawer Handle Pull, Wardrobe Rail & Bed Slat Brackets, Furniture Leveler Shims (Batch 1–6×), Door Stop Wedge, Curtain Rod Bracket & C-Rings, Picture Frame/Mirror Clips (Batch 2–8×).
-  - **Desk & Cables:** 2-Piece Desk Cable Grommet, Power Strip/Router Under-Desk Mount (Pair), Under-Desk Cable Comb & J-Channel Tray.
-  - **Kitchen, Bath, Car & Appliances:** Sink/Shower Drain Strainer, Toilet Seat Bumper Pads (Batch 1–4×), Appliance D-Shaft Knob, Vacuum/Hose Cone Adapter, Car Cup Holder Adapter.
-- **Auto-Nest Repair Plate Kit (`rectpack`):** Queue mixed spare parts from multiple studios or set `Plate Qty (1–12×)` on any studio and export 1 single auto-nested build plate (`.3MF` multi-object or `.STL`) with 90° rotation, `4 mm` gap, `Z = 0` grounding, and XY centering.
-- All **19 automated geometry & nesting tests** verified watertight (`0` open edges, `0` overlaps).
-- Full 7-language UI (`EN, PT, ES, FR, DE, ZH, JA`) with hardened dark-mode styling.
+- Initial release with 16 watertight parametric household repair studios, `rectpack` Auto-Nest Plate Kit Builder, universal Plate Qty (1–12×), and 7 languages.
