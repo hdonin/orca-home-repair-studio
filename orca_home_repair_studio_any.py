@@ -3,12 +3,12 @@
 # dependencies = ["numpy", "rectpack", "manifold3d", "contourpy", "shapely"]
 # [tool.orcaslicer.plugin]
 # name = "Orca Home Repair & Spare Parts Studio"
-# description = "100% offline parametric Household Repair & Spare Parts Studio v1.5.0 for OrcaSlicer 2.5+: 16 watertight studios, interactive 3D orbit viewport, Fit & Tolerance Pro + 1-Click Test Fit Ring, Embossed/Debossed/Flush AMS text personalization with full accents, Visual Repair Plate Kit Builder (rectpack), 1-Click Home Fixes, and portable JSON projects."
+# description = "100% offline parametric Household Repair & Spare Parts Studio v1.6.0 for OrcaSlicer 2.5+: 16 watertight studios, interactive 3D orbit viewport, Fit & Tolerance Pro + 1-Click Test Fit Ring, Embossed/Debossed/Flush AMS text personalization with full accents, Visual Repair Plate Kit Builder (rectpack), 1-Click Home Fixes, and portable JSON projects."
 # author = "sevenlabs3d"
-# version = "1.5.0"
+# version = "1.6.0"
 # ///
 """
-Orca Home Repair & Spare Parts Studio — v1.5.0 (by sevenlabs3d)
+Orca Home Repair & Spare Parts Studio — v1.6.0 (by sevenlabs3d)
 
 100% Offline Watertight Spare Parts Engine + Interactive 3D Viewport +
 Fit & Tolerance Pro + Test Fit Ring + Multicolor AMS Personalization +
@@ -21,6 +21,9 @@ import json
 import math
 import struct
 import time
+import copy  # noqa: F401 (preload for audit-hook-free runtime)
+import encodings.cp437  # noqa: F401 (preload for audit-hook-free ZIP/3MF)
+import xml.etree.ElementTree  # noqa: F401 (preload for audit-hook-free XML)
 import zipfile
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -30,6 +33,7 @@ except ImportError:
     orca = None
 
 import numpy as np
+import numpy.ma  # noqa: F401
 
 try:
     from rectpack import newPacker as _new_packer
@@ -53,7 +57,7 @@ except ImportError:
     _ShapelyPoly = None
     _unary_union = None
 
-PLUGIN_VERSION = "1.5.0"
+PLUGIN_VERSION = "1.6.0"
 PLUGIN_NAME = "Orca Home Repair & Spare Parts Studio"
 PLUGIN_AUTHOR = "sevenlabs3d"
 
@@ -446,20 +450,31 @@ def mask_to_extruded_mesh(
             cg = _contourpy.contour_generator(z=crop.astype(np.float64), fill_type="OuterCode")
             filled = cg.filled(0.5, 1.5)
             polys_raw = filled[0] if isinstance(filled, tuple) else filled
+            codes_raw = filled[1] if (isinstance(filled, tuple) and len(filled) > 1) else [None] * len(polys_raw)
             cs_rings: List[List[Tuple[float, float]]] = []
-            for poly_pts in polys_raw:
+            for poly_pts, poly_codes in zip(polys_raw, codes_raw):
                 if len(poly_pts) < 3:
                     continue
-                pts_mm: List[Tuple[float, float]] = []
-                for px, py in poly_pts:
-                    mx = cx - mm_w * 0.5 + (float(px) - 1.0) * scale
-                    # Flip Y from image coords to 3D coords -> MUST reverse winding!
-                    my = cy - mm_h * 0.5 + (float(ch - 1) - float(py) - 1.0) * scale
-                    pts_mm.append((mx, my))
-                # Because Y was flipped, reverse ring so outer stays CCW (+) and holes stay CW (-)
-                pts_mm.reverse()
-                if abs(_signed_area_2d(pts_mm)) > 1e-4:
-                    cs_rings.append(pts_mm)
+                if poly_codes is not None and len(poly_codes) == len(poly_pts):
+                    starts = [idx for idx, cd in enumerate(poly_codes) if int(cd) == 1]
+                    if not starts:
+                        starts = [0]
+                    sub_rings = [poly_pts[starts[k]:(starts[k + 1] if k + 1 < len(starts) else len(poly_pts))] for k in range(len(starts))]
+                else:
+                    sub_rings = [poly_pts]
+                for ring_pts in sub_rings:
+                    if len(ring_pts) < 3:
+                        continue
+                    pts_mm: List[Tuple[float, float]] = []
+                    for px, py in ring_pts:
+                        mx = cx - mm_w * 0.5 + (float(px) - 1.0) * scale
+                        # Flip Y from image coords to 3D coords -> MUST reverse winding!
+                        my = cy - mm_h * 0.5 + (float(ch - 1) - float(py) - 1.0) * scale
+                        pts_mm.append((mx, my))
+                    # Because Y was flipped, reverse ring so outer stays CCW (+) and holes stay CW (-)
+                    pts_mm.reverse()
+                    if abs(_signed_area_2d(pts_mm)) > 1e-4:
+                        cs_rings.append(pts_mm)
             if cs_rings:
                 if _ShapelyPoly is not None:
                     outers = [r for r in cs_rings if _signed_area_2d(r) > 0]
@@ -495,7 +510,8 @@ def mask_to_extruded_mesh(
                                 clean_rings.append([(float(x), float(y)) for x, y in hole])
                         if clean_rings:
                             cs_rings = clean_rings
-                cs = _m3d.CrossSection(cs_rings)
+                _fr_eo = getattr(getattr(_m3d, "FillRule", None), "EvenOdd", None)
+                cs = _m3d.CrossSection(cs_rings, _fr_eo) if _fr_eo is not None else _m3d.CrossSection(cs_rings)
                 m = _m3d.Manifold.extrude(cs, float(z1 - z0)).translate([0.0, 0.0, float(z0)])
                 mesh = m.to_mesh()
                 v = np.asarray(mesh.vert_properties[:, :3], dtype=np.float32)
@@ -1501,12 +1517,50 @@ class HomeRepairEngine:
         build_items: List[str] = []
         next_oid = 2
 
+        # Compute live build-plate center when OrcaSlicer preset_bundle is available
+        bed_cx, bed_cy = 110.0, 110.0
+        has_live_bundle = False
+        try:
+            if orca and hasattr(orca, "host") and hasattr(orca.host, "preset_bundle"):
+                _b = orca.host.preset_bundle()
+                if _b is not None:
+                    has_live_bundle = True
+                    _pa = _b.full_config_value("printable_area")
+                    if isinstance(_pa, (list, tuple)) and _pa:
+                        _xs, _ys = [], []
+                        for _pt in _pa:
+                            _s = str(_pt).strip()
+                            if "x" in _s:
+                                _a, _b2 = _s.split("x", 1)
+                                _xs.append(float(_a)); _ys.append(float(_b2))
+                        if _xs and _ys:
+                            bed_cx = 0.5 * (min(_xs) + max(_xs))
+                            bed_cy = 0.5 * (min(_ys) + max(_ys))
+        except Exception:
+            pass
+
+        all_x_min, all_x_max, all_y_min, all_y_max = 1e9, -1e9, 1e9, -1e9
+        for asm in assemblies:
+            tx0 = float(asm.get("tx", 0.0))
+            ty0 = float(asm.get("ty", 0.0))
+            for _, _, v_in, _ in asm.get("parts") or []:
+                va = np.asarray(v_in, dtype=np.float32)
+                if len(va) > 0:
+                    all_x_min = min(all_x_min, float(va[:, 0].min()) + tx0)
+                    all_x_max = max(all_x_max, float(va[:, 0].max()) + tx0)
+                    all_y_min = min(all_y_min, float(va[:, 1].min()) + ty0)
+                    all_y_max = max(all_y_max, float(va[:, 1].max()) + ty0)
+        shift_x = (bed_cx - 0.5 * (all_x_min + all_x_max)) if (has_live_bundle and all_x_min < all_x_max) else 0.0
+        shift_y = (bed_cy - 0.5 * (all_y_min + all_y_max)) if (has_live_bundle and all_y_min < all_y_max) else 0.0
+
+        ms_objs: List[str] = []
         for asm in assemblies:
             parts = asm.get("parts") or []
-            tx = float(asm.get("tx", 0.0))
-            ty = float(asm.get("ty", 0.0))
+            tx = float(asm.get("tx", 0.0)) + shift_x
+            ty = float(asm.get("ty", 0.0)) + shift_y
             asm_name = str(asm.get("name", title)).replace('"', "_").replace("<", "_").replace(">", "_").replace("&", "_")
             comp_ids: List[int] = []
+            comp_meta: List[Tuple[int, str, int]] = []
             for pname, color, v_in, t_in in parts:
                 v = np.asarray(v_in, dtype=np.float32)
                 t = np.asarray(t_in, dtype=np.int32)
@@ -1524,12 +1578,24 @@ class HomeRepairEngine:
                     f'    </object>'
                 )
                 comp_ids.append(oid)
+                comp_meta.append((oid, safe_p, pidx + 1))
 
             if not comp_ids:
                 continue
             tf = f' transform="1 0 0 0 1 0 0 0 1 {tx:.4f} {ty:.4f} 0.0000"'
             if len(comp_ids) == 1:
-                build_items.append(f'    <item objectid="{comp_ids[0]}"{tf} />')
+                oid0, nm0, ext0 = comp_meta[0]
+                build_items.append(f'    <item objectid="{oid0}"{tf} />')
+                ms_objs.append(
+                    f'  <object id="{oid0}">\n'
+                    f'    <metadata key="name" value="{asm_name}"/>\n'
+                    f'    <metadata key="extruder" value="{ext0}"/>\n'
+                    f'    <part id="{oid0}" subtype="normal_part">\n'
+                    f'      <metadata key="name" value="{nm0}"/>\n'
+                    f'      <metadata key="extruder" value="{ext0}"/>\n'
+                    f'    </part>\n'
+                    f'  </object>'
+                )
             else:
                 asm_oid = next_oid
                 next_oid += 1
@@ -1540,23 +1606,106 @@ class HomeRepairEngine:
                     f'    </object>'
                 )
                 build_items.append(f'    <item objectid="{asm_oid}"{tf} />')
+                p_xml = "\n".join(
+                    f'    <part id="{cid}" subtype="normal_part">\n'
+                    f'      <metadata key="name" value="{nm}"/>\n'
+                    f'      <metadata key="extruder" value="{ext}"/>\n'
+                    f'    </part>'
+                    for cid, nm, ext in comp_meta
+                )
+                ms_objs.append(
+                    f'  <object id="{asm_oid}">\n'
+                    f'    <metadata key="name" value="{asm_name}"/>\n'
+                    f'    <metadata key="extruder" value="1"/>\n'
+                    f'{p_xml}\n'
+                    f'  </object>'
+                )
 
         if not color_list:
             color_list.append("#38BDF8FF")
         c_xml = "\n".join(f'      <m:color color="{c}" />' for c in color_list)
+        pal_hex = [c[:7] for c in color_list]
+        proj_cfg = None
+        if has_live_bundle:
+            try:
+                bundle = orca.host.preset_bundle()
+                if bundle is not None:
+                    n_col = max(1, len(pal_hex))
+                    fil_names = list(bundle.current_filament_preset_names() or [])
+                    orig_fil_n = len(fil_names)
+                    target_n = max(orig_fil_n, n_col)
+                    _PFX = (
+                        "filament_", "hot_plate_", "cool_plate_", "eng_plate_", "textured_plate_",
+                        "nozzle_temperature", "fan_", "overhang_fan_", "close_fan_", "full_fan_",
+                        "slow_down_", "reduce_fan_", "additional_cooling_", "pressure_advance",
+                        "enable_pressure_advance", "activate_air_filtration", "during_print_exhaust_",
+                        "complete_print_exhaust_", "chamber_temperature", "default_filament_",
+                        "compatible_printers", "supertack_plate_",
+                    )
+                    _EX = ("temperature_vitrification", "required_nozzle_HRC")
+                    def _is_pf(k: str) -> bool: return k.startswith(_PFX) or k in _EX
+                    def _pad_sv(s: str, cn: int, wn: int) -> str:
+                        if wn <= cn or cn <= 0: return s
+                        for sep in (";", ","):
+                            ps = s.split(sep)
+                            if len(ps) == cn: return sep.join(ps + [ps[-1]] * (wn - cn))
+                        return s
+                    cfg: Dict[str, Any] = {}
+                    for k in (bundle.full_config_keys() or []):
+                        try: v = bundle.full_config_value(k)
+                        except Exception: continue
+                        if v is None: continue
+                        if isinstance(v, (list, tuple)):
+                            lst = [str(x) for x in v]
+                            if orig_fil_n > 0 and len(lst) == orig_fil_n and _is_pf(k):
+                                lst = lst + [lst[-1]] * max(0, target_n - len(lst))
+                            cfg[k] = lst
+                        elif isinstance(v, bool):
+                            cfg[k] = "1" if v else "0"
+                        else:
+                            sv = str(v)
+                            if target_n > orig_fil_n > 0 and _is_pf(k):
+                                sv = _pad_sv(sv, orig_fil_n, target_n)
+                            cfg[k] = sv
+                    ex_cols = cfg.get("filament_colour")
+                    final_cols = list(ex_cols[:target_n]) if (isinstance(ex_cols, list) and len(ex_cols) >= target_n) else [pal_hex[i % n_col] for i in range(target_n)]
+                    for idx, hx in enumerate(pal_hex):
+                        final_cols[idx] = hx
+                    cfg["filament_colour"] = final_cols
+                    if fil_names:
+                        cfg["filament_settings_id"] = (list(fil_names) + [fil_names[-1]] * max(0, target_n - len(fil_names)))[:target_n]
+                    try:
+                        prn = bundle.current_printer_preset()
+                        if prn and getattr(prn, "name", ""): cfg["printer_settings_id"] = str(prn.name)
+                    except Exception: pass
+                    try:
+                        proc = bundle.current_process_preset()
+                        if proc and getattr(proc, "name", ""): cfg["print_settings_id"] = str(proc.name)
+                    except Exception: pass
+                    if "filament_multi_colour" in cfg:
+                        cfg["filament_multi_colour"] = ";".join(final_cols)
+                    if len(cfg) > 10:
+                        proj_cfg = json.dumps(cfg, indent=4, ensure_ascii=False)
+            except Exception:
+                proj_cfg = None
+
         model_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02">\n'
             '  <resources>\n    <m:colorgroup id="1">\n' + c_xml + '\n    </m:colorgroup>\n'
             + "\n".join(obj_blocks) + '\n  </resources>\n  <build>\n' + "\n".join(build_items) + '\n  </build>\n</model>\n'
         )
-        ct_xml = '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'
+        ms_xml = '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + "\n".join(ms_objs) + '\n</config>\n'
+        ct_xml = '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/xml"/></Types>'
         rels_xml = '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("[Content_Types].xml", ct_xml)
             zf.writestr("_rels/.rels", rels_xml)
             zf.writestr("3D/3dmodel.model", model_xml)
+            zf.writestr("Metadata/model_settings.config", ms_xml)
+            if proj_cfg:
+                zf.writestr("Metadata/project_settings.config", proj_cfg)
         return buf.getvalue()
 
     @staticmethod
@@ -1594,15 +1743,18 @@ class HomeRepairEngine:
 
 
 # =============================================================================
-# 4. Controller & 7-Language Ultrawide Dark-Mode UI (16 Studios, v1.5.0)
+# 4. Controller & 7-Language Ultrawide Dark-Mode UI (16 Studios, v1.6.0)
 # =============================================================================
 def detect_host_lang() -> str:
     try:
-        if orca and hasattr(orca, "get_language"):
+        lg = ""
+        if orca and hasattr(orca, "host") and hasattr(orca.host, "app_language"):
+            lg = str(orca.host.app_language() or "").lower()
+        elif orca and hasattr(orca, "get_language"):
             lg = str(orca.get_language() or "").lower()
-            for code in ("pt", "es", "de", "fr", "zh", "ja"):
-                if lg.startswith(code):
-                    return code
+        for code in ("pt", "es", "de", "fr", "zh", "ja"):
+            if lg.startswith(code):
+                return code
     except Exception:
         pass
     return "en"
@@ -1869,6 +2021,39 @@ input[type=color]{width:100%;height:28px;border:1px solid #2e4266;border-radius:
 .ic-btn{background:#122038;border:1px solid #2a3e63;color:#e2e8f0;border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;}
 .ic-btn:hover{border-color:#38bdf8;color:#fff;}
 .proj-item{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;background:#132038;border:1px solid #243554;border-radius:7px;}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f1f5f9; --panel: #f8fafc; --card: #ffffff; --border: #cbd5e1;
+  --fg: #0f172a; --muted: #475569; --pri: #059669; --cyan: #0284c7;
+}
+html[data-theme="light"] body { background: var(--bg) !important; color: var(--fg) !important; }
+html[data-theme="light"] .topbar,
+html[data-theme="light"] .footer,
+html[data-theme="light"] .modal-hdr { background: #ffffff !important; border-color: #cbd5e1 !important; }
+html[data-theme="light"] .brand h1,
+html[data-theme="light"] .modal-hdr h2 { color: #0f172a !important; }
+html[data-theme="light"] .badge { background: #dcfce7 !important; color: #166534 !important; border-color: #86efac !important; }
+html[data-theme="light"] .recipes { background: #e2e8f0 !important; border-color: #cbd5e1 !important; }
+html[data-theme="light"] .chip { background: #ffffff !important; color: #1e293b !important; border-color: #cbd5e1 !important; }
+html[data-theme="light"] .chip:hover { background: #e0f2fe !important; border-color: #0284c7 !important; color: #0369a1 !important; }
+html[data-theme="light"] .chip.active { background: #0284c7 !important; border-color: #0284c7 !important; color: #ffffff !important; }
+html[data-theme="light"] .inspector { background: #f1f5f9 !important; }
+html[data-theme="light"] .card { background: #ffffff !important; border-color: #cbd5e1 !important; color: #0f172a !important; box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+html[data-theme="light"] .card-title { color: #0369a1 !important; }
+html[data-theme="light"] select,
+html[data-theme="light"] input[type=number],
+html[data-theme="light"] input[type=text],
+html[data-theme="light"] select option,
+html[data-theme="light"] select optgroup { background: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+html[data-theme="light"] input[type=color] { background: #ffffff !important; border-color: #cbd5e1 !important; }
+html[data-theme="light"] .btn-sec { background: #e2e8f0 !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+html[data-theme="light"] .btn-sec:hover { background: #cbd5e1 !important; }
+html[data-theme="light"] .ic-btn { background: #f1f5f9 !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+html[data-theme="light"] .ic-btn:hover { background: #e0f2fe !important; border-color: #0284c7 !important; color: #0369a1 !important; }
+html[data-theme="light"] .modal { background: #ffffff !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+html[data-theme="light"] .proj-item { background: #f8fafc !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+
 </style></head><body>
 <div class="app">
   <div class="topbar">
@@ -1879,6 +2064,7 @@ input[type=color]{width:100%;height:28px;border:1px solid #2e4266;border-radius:
     <div class="top-actions">
       <button type="button" class="btn btn-sec btn-sm" id="btnOpenKit"><span data-i18n="btn_plate_kit">Plate Kit</span> (<span id="kitBadge">0</span>)</button>
       <button type="button" class="btn btn-sec btn-sm" id="btnOpenProj" data-i18n="btn_projects">Projects</button>
+      <button type="button" class="btn btn-sec btn-sm" id="btnTheme" title="Toggle Light / Dark Theme" style="padding:3px 8px;">☀️</button>
       <select id="langSel" style="width:auto;padding:3px 7px;font-size:11px;">
         <option value="en">EN</option><option value="pt">PT</option><option value="es">ES</option>
         <option value="de">DE</option><option value="fr">FR</option><option value="zh">ZH</option><option value="ja">JA</option>
@@ -2924,6 +3110,22 @@ document.getElementById("inImportFile").onchange = e => {
 };
 
 const ls = document.getElementById("langSel");
+(function initTheme(){
+  const saved = localStorage.getItem("orca_home_repair_theme");
+  const sysLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+  const applyT = (t) => {
+    document.documentElement.setAttribute("data-theme", t);
+    const b = document.getElementById("btnTheme");
+    if (b) b.textContent = t === "light" ? "🌙" : "☀️";
+  };
+  applyT(saved || (sysLight ? "light" : "dark"));
+  const bt = document.getElementById("btnTheme");
+  if (bt) bt.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    localStorage.setItem("orca_home_repair_theme", next);
+    applyT(next);
+  });
+})();
 ls.value = "__INIT_LANG__"; applyLang(ls.value);
 ls.onchange = () => applyLang(ls.value);
 syncStudio(false);

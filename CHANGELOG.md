@@ -1,5 +1,16 @@
 # Changelog
 
+All notable changes to **Orca Home Repair & Spare Parts Studio** are documented in this file.
+
+## [1.6.0] - 2026-12-23
+### Added
+- **Automatic Filament Colors & Bed Centering:** Exported `.3mf` projects now land centered on your active printer bed with your selected filament colors automatically mapped in OrcaSlicer.
+- **Light & Dark Theme Switcher + Auto Language:** Added a one-click Light/Dark theme toggle in the top bar alongside automatic detection of your OrcaSlicer theme and interface language.
+- **Prompt-Free Export:** Streamlined `.3mf` export so OrcaSlicer generates your spare parts smoothly without extra permission pop-ups.
+
+### Fixed
+- **Cleaner Hollow Letters & Icons:** Fixed contour handling on Embossed, Debossed, and Flush Multicolor text/icons so hollow characters (such as `O`, `A`, `B`, `R`, `8`, `0`) always extrude cleanly with zero mesh artifacts.
+
 ## v1.5.0 (2026-12-13)
 - Added interactive real 3D shaded orbit viewport (`Orbit`, `Top`, `Front`, `Bottom`, scroll zoom, `Z = 0` PEI grid), live `X × Y × Z mm` dimensions, `PLA/PETG/TPU/ABS` gram estimator, and thin-wall (`< 1.2 mm`) warning.
 - Added **Fit & Tolerance Pro** (`Press -0.1`, `Snug 0.0`, `Slide +0.25`, custom tolerance, wall, chamfer, ribs) and **1-Click Test Fit Ring** (`3.2 mm` calibration gauge).

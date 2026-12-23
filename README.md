@@ -1,4 +1,4 @@
-# Orca Home Repair & Spare Parts Studio v1.5.0
+# Orca Home Repair & Spare Parts Studio v1.6.0
 
 **100% Offline Parametric Household Repair & Spare Parts Studio for OrcaSlicer 2.5+** (by **@sevenlabs3d**)
 
@@ -6,7 +6,7 @@ Generate watertight (`0 open edges`), precision-fit household spare parts with a
 
 ---
 
-## Highlights in v1.5.0
+## Highlights in v1.6.0
 
 - **Interactive Real 3D Viewport**: Shaded 3D orbit canvas (`Orbit`, `Top`, `Front`, `Bottom`, scroll zoom, `Z = 0` PEI build plate grid), live external dimensions (`X × Y × Z mm`), filament weight estimator (`PLA`, `PETG`, `TPU`, `ABS`), and thin-wall (`< 1.2 mm`) safety alerts.
 - **Fit & Tolerance Pro + 1-Click Test Fit Ring**: Tolerance presets (`Press -0.1 mm`, `Snug 0.0 mm`, `Slide +0.25 mm`, or custom), wall thickness, chamfer/lip, reinforcement/anti-slip ribs, and a 1-click `3.2 mm` calibration ring matching your active part's exact mating interface.
@@ -50,3 +50,9 @@ Generate watertight (`0 open edges`), precision-fit household spare parts with a
 ## License
 
 MIT License — © 2026 SevenLabs 3D (`@sevenlabs3d`)
+
+---
+
+## Support
+
+Free & open-source (MIT) — if this plugin saved you time, you can support future updates on [Ko-fi](https://ko-fi.com/sevenlabs3d) ☕
