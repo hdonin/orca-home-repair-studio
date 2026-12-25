@@ -1,18 +1,18 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy", "rectpack", "manifold3d", "contourpy", "shapely"]
+# dependencies = ["numpy", "manifold3d<4", "contourpy", "shapely"]
 # [tool.orcaslicer.plugin]
 # name = "Orca Home Repair & Spare Parts Studio"
-# description = "100% offline parametric Household Repair & Spare Parts Studio v1.6.0 for OrcaSlicer 2.5+: 16 watertight studios, interactive 3D orbit viewport, Fit & Tolerance Pro + 1-Click Test Fit Ring, Embossed/Debossed/Flush AMS text personalization with full accents, Visual Repair Plate Kit Builder (rectpack), 1-Click Home Fixes, and portable JSON projects."
+# description = "100% offline parametric Household Repair & Spare Parts Studio v1.6.1 for OrcaSlicer 2.5+: 16 watertight studios, interactive 3D orbit viewport, Fit & Tolerance Pro + 1-Click Test Fit Ring, Embossed/Debossed/Flush AMS text personalization with full accents, Visual Repair Plate Kit Builder (MaxRects), 1-Click Home Fixes, and portable JSON projects."
 # author = "sevenlabs3d"
-# version = "1.6.0"
+# version = "1.6.1"
 # ///
 """
-Orca Home Repair & Spare Parts Studio — v1.6.0 (by sevenlabs3d)
+Orca Home Repair & Spare Parts Studio — v1.6.1 (by sevenlabs3d)
 
 100% Offline Watertight Spare Parts Engine + Interactive 3D Viewport +
 Fit & Tolerance Pro + Test Fit Ring + Multicolor AMS Personalization +
-Visual rectpack Plate Kit Builder for OrcaSlicer 2.5+ (16 Studios).
+Visual MaxRects Plate Kit Builder for OrcaSlicer 2.5+ (16 Studios).
 Zero network calls, zero audit popups, strictly Low risk.
 """
 import base64
@@ -35,10 +35,124 @@ except ImportError:
 import numpy as np
 import numpy.ma  # noqa: F401
 
-try:
-    from rectpack import newPacker as _new_packer
-except ImportError:
-    _new_packer = None
+
+class _MaxRectsRect:
+    __slots__ = ("x", "y", "width", "height", "rid")
+    def __init__(self, x: float, y: float, width: float, height: float, rid: Any = None) -> None:
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.rid = rid
+
+
+class _MaxRectsBin:
+    """Pure-Python MaxRects-BSSF 2D bin packer (zero external deps)."""
+    def __init__(self, width: float, height: float, rotation: bool = True) -> None:
+        self.width = float(width)
+        self.height = float(height)
+        self.rotation = bool(rotation)
+        self.free_rects: List[Tuple[float, float, float, float]] = [(0.0, 0.0, self.width, self.height)]
+        self.used_rects: List[_MaxRectsRect] = []
+
+    def _find_pos(self, rw: float, rh: float) -> Optional[Tuple[float, float, float, float, float, float]]:
+        best = None
+        best_short = float("inf")
+        best_long = float("inf")
+        for fx, fy, fw, fh in self.free_rects:
+            if rw <= fw + 1e-6 and rh <= fh + 1e-6:
+                ss = min(abs(fw - rw), abs(fh - rh))
+                ls = max(abs(fw - rw), abs(fh - rh))
+                if ss < best_short or (abs(ss - best_short) <= 1e-6 and ls < best_long):
+                    best_short, best_long = ss, ls
+                    best = (fx, fy, rw, rh, ss, ls)
+            if self.rotation and abs(rw - rh) > 1e-6 and rh <= fw + 1e-6 and rw <= fh + 1e-6:
+                ss = min(abs(fw - rh), abs(fh - rw))
+                ls = max(abs(fw - rh), abs(fh - rw))
+                if ss < best_short or (abs(ss - best_short) <= 1e-6 and ls < best_long):
+                    best_short, best_long = ss, ls
+                    best = (fx, fy, rh, rw, ss, ls)
+        return best
+
+    def insert(self, rw: float, rh: float, rid: Any = None) -> bool:
+        pos = self._find_pos(float(rw), float(rh))
+        if pos is None:
+            return False
+        px, py, pw, ph, _, _ = pos
+        self.used_rects.append(_MaxRectsRect(px, py, pw, ph, rid))
+        new_free: List[Tuple[float, float, float, float]] = []
+        for fx, fy, fw, fh in self.free_rects:
+            if px >= fx + fw - 1e-6 or px + pw <= fx + 1e-6 or py >= fy + fh - 1e-6 or py + ph <= fy + 1e-6:
+                new_free.append((fx, fy, fw, fh))
+                continue
+            if px > fx + 1e-6:
+                new_free.append((fx, fy, px - fx, fh))
+            if px + pw < fx + fw - 1e-6:
+                new_free.append((px + pw, fy, (fx + fw) - (px + pw), fh))
+            if py > fy + 1e-6:
+                new_free.append((fx, fy, fw, py - fy))
+            if py + ph < fy + fh - 1e-6:
+                new_free.append((fx, py + ph, fw, (fy + fh) - (py + ph)))
+        # Prune rectangles contained inside another free rectangle
+        pruned: List[Tuple[float, float, float, float]] = []
+        for i, a in enumerate(new_free):
+            ax, ay, aw, ah = a
+            if aw <= 1e-6 or ah <= 1e-6:
+                continue
+            contained = False
+            for j, b in enumerate(new_free):
+                if i == j:
+                    continue
+                bx, by, bw, bh = b
+                if ax >= bx - 1e-6 and ay >= by - 1e-6 and ax + aw <= bx + bw + 1e-6 and ay + ah <= by + bh + 1e-6:
+                    if not (abs(ax - bx) <= 1e-6 and abs(ay - by) <= 1e-6 and abs(aw - bw) <= 1e-6 and abs(ah - bh) <= 1e-6 and i < j):
+                        contained = True
+                        break
+            if not contained:
+                pruned.append(a)
+        self.free_rects = pruned
+        return True
+
+    def __iter__(self):
+        return iter(self.used_rects)
+
+
+class _MaxRectsPacker:
+    """Built-in pure-Python MaxRects-BSSF 2D plate nesting engine."""
+    def __init__(self, rotation: bool = True) -> None:
+        self._rotation = bool(rotation)
+        self._rects: List[Tuple[float, float, Any]] = []
+        self._bins: List[_MaxRectsBin] = []
+
+    def add_rect(self, width: float, height: float, rid: Any = None) -> None:
+        self._rects.append((float(width), float(height), rid))
+
+    def add_bin(self, width: float, height: float, count: int = 1) -> None:
+        for _ in range(max(1, int(count))):
+            self._bins.append(_MaxRectsBin(float(width), float(height), rotation=self._rotation))
+
+    def pack(self) -> None:
+        ordered = sorted(self._rects, key=lambda r: max(r[0], r[1]) * min(r[0], r[1]), reverse=True)
+        for rw, rh, rid in ordered:
+            for abin in self._bins:
+                if abin.insert(rw, rh, rid):
+                    break
+
+    def rect_list(self) -> List[Tuple[int, float, float, float, float, Any]]:
+        out: List[Tuple[int, float, float, float, float, Any]] = []
+        for b_idx, abin in enumerate(self._bins):
+            for r in abin.used_rects:
+                out.append((b_idx, r.x, r.y, r.width, r.height, r.rid))
+        return out
+
+    def __iter__(self):
+        return iter([b for b in self._bins if b.used_rects])
+
+
+def _builtin_new_packer(rotation: bool = True) -> _MaxRectsPacker:
+    return _MaxRectsPacker(rotation=rotation)
+
+_new_packer = _builtin_new_packer
 
 try:
     import manifold3d as _m3d
@@ -57,7 +171,7 @@ except ImportError:
     _ShapelyPoly = None
     _unary_union = None
 
-PLUGIN_VERSION = "1.6.0"
+PLUGIN_VERSION = "1.6.1"
 PLUGIN_NAME = "Orca Home Repair & Spare Parts Studio"
 PLUGIN_AUTHOR = "sevenlabs3d"
 
@@ -1364,7 +1478,7 @@ class HomeRepairEngine:
         bed_h: float = 256.0,
         margin_mm: float = 10.0,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-        """Pack independent multi-part assemblies via rectpack with 10mm safe bed margins & per-item transforms."""
+        """Pack independent multi-part assemblies via built-in MaxRects-BSSF with 10mm safe bed margins & per-item transforms."""
         valid: List[Dict[str, Any]] = []
         gap = max(2.0, float(gap_mm))
         usable_w = max(80.0, float(bed_w) - 2.0 * float(margin_mm))
@@ -1411,7 +1525,7 @@ class HomeRepairEngine:
             packer.pack()
             rects = packer.rect_list()
             if len(rects) == len(valid):
-                engine = "rectpack"
+                engine = "maxrects"
                 by_idx = {it["idx"]: it for it in valid}
                 for b_idx, rx, ry, rw, rh, rid in rects:
                     it = by_idx[rid]
@@ -1743,7 +1857,7 @@ class HomeRepairEngine:
 
 
 # =============================================================================
-# 4. Controller & 7-Language Ultrawide Dark-Mode UI (16 Studios, v1.6.0)
+# 4. Controller & 7-Language Ultrawide Dark-Mode UI (16 Studios, v1.6.1)
 # =============================================================================
 def detect_host_lang() -> str:
     try:
@@ -2289,7 +2403,7 @@ html[data-theme="light"] .proj-item { background: #f8fafc !important; border-col
 <div id="kitModal" class="modal-bg">
   <div class="modal">
     <div class="modal-hdr">
-      <h2 data-i18n="lbl_kit">Visual Repair Plate Kit Builder (rectpack)</h2>
+      <h2 data-i18n="lbl_kit">Visual Repair Plate Kit Builder (MaxRects)</h2>
       <button type="button" class="btn btn-sec btn-sm" id="btnCloseKit">Close</button>
     </div>
     <div class="modal-body">
@@ -2340,13 +2454,13 @@ html[data-theme="light"] .proj-item { background: #f8fafc !important; border-col
 
 <script>
 const I18N = {
-  en:{lbl_part:"1. Spare Part Studio (16 Tools)",lbl_recipes:"1-Click Fixes:",btn_plate_kit:"Plate Kit",btn_projects:"Projects",btn_refresh:"Refresh 3D",lbl_qty:"Plate Qty",lbl_tol_pro:"2. Fit & Tolerance Pro",btn_fit_ring:"Test Fit Ring",lbl_ribs:"Reinforcement / Grip Ribs",lbl_pers:"3. Personalization / Label (AMS)",lbl_mode:"Label Mode",lbl_depth:"Depth (mm)",lbl_text:"Text (Full Accents Supported)",btn_3mf:"Export .3MF",btn_stl:"Export .STL",btn_add_kit:"+ Add to Plate Kit",lbl_kit:"Visual Repair Plate Kit Builder (rectpack)",btn_clr_kit:"Clear Kit",btn_kit_3mf:"Export Nested Kit (.3MF)",btn_kit_stl:"Export Nested Kit (.STL)",s_leg:"Chair / Table Leg Cap & Tube Plug",s_pin:"Cabinet Shelf Pins (Batch 1-12x)",s_hdl:"Cabinet / Drawer Handle Pull",s_brk:"Wardrobe Rail / Bed Slat Bracket",s_shim:"Furniture Leveler Shims (Batch 1-6x)",s_door:"Door Stop Wedge (Anti-Slip)",s_curt:"Curtain Rod Bracket / Track Rings",s_clip:"Picture Frame / Mirror Clips (2-8x)",s_grom:"Desk Cable Grommet (2-Piece Ring + Lid)",s_pwr:"Power Strip / Router Mount (Pair)",s_cbl:"Under-Desk Cable Clip / J-Channel",s_sink:"Sink / Shower Drain Strainer",s_tlt:"Toilet Seat Bumper Pads (1-4x)",s_knob:"Appliance / Stove Replacement Knob",s_vac:"Vacuum / Hose Cone Adapter",s_cup:"Car Cup Holder Adapter (Stanley/Bottle)"},
-  pt:{lbl_part:"1. Estúdio de Reparos (16 Peças)",lbl_recipes:"Reparos 1-Clique:",btn_plate_kit:"Kit de Mesa",btn_projects:"Projetos",btn_refresh:"Atualizar 3D",lbl_qty:"Qtd. Mesa",lbl_tol_pro:"2. Ajuste e Tolerância Pro",btn_fit_ring:"Anel de Teste",lbl_ribs:"Aletas / Ranhuras Antiderrap.",lbl_pers:"3. Personalização / Rótulo (AMS)",lbl_mode:"Modo do Rótulo",lbl_depth:"Profund. (mm)",lbl_text:"Texto (Suporte a Acentos)",btn_3mf:"Exportar .3MF",btn_stl:"Exportar .STL",btn_add_kit:"+ Adicionar ao Kit",lbl_kit:"Montador Visual de Kit na Mesa (rectpack)",btn_clr_kit:"Limpar Kit",btn_kit_3mf:"Exportar Kit (.3MF)",btn_kit_stl:"Exportar Kit (.STL)",s_leg:"Pé de Cadeira / Ponteira de Tubo",s_pin:"Pinos de Prateleira (Lote 1-12x)",s_hdl:"Puxador de Gaveta / Armário",s_brk:"Suporte Varão / Ripa de Cama",s_shim:"Calços Niveladores de Móveis (1-6x)",s_door:"Calço de Porta Antiderrapante",s_curt:"Suporte de Cortina / Argolas",s_clip:"Presilhas de Quadro / Espelho (2-8x)",s_grom:"Passa-Fio de Mesa (Anel + Tampa)",s_pwr:"Suporte Régua / Roteador (Par)",s_cbl:"Clipe / Calha de Cabos Sob a Mesa",s_sink:"Ralo de Pia / Chuveiro Sob Medida",s_tlt:"Batedor de Assento Sanitário (1-4x)",s_knob:"Botão de Fogão / Eletrodoméstico",s_vac:"Adaptador de Mangueira de Aspirador",s_cup:"Adaptador Porta-Copos Carro (Stanley)"},
-  es:{lbl_part:"1. Estudio de Repuestos (16 Herramientas)",lbl_recipes:"Soluciones 1-Clic:",btn_plate_kit:"Kit de Cama",btn_projects:"Proyectos",btn_refresh:"Actualizar 3D",lbl_qty:"Cant. Cama",lbl_tol_pro:"2. Ajuste y Tolerancia Pro",btn_fit_ring:"Anillo de Prueba",lbl_ribs:"Nervios / Agarre Antidesl.",lbl_pers:"3. Personalización / Texto (AMS)",lbl_mode:"Modo de Texto",lbl_depth:"Profund. (mm)",lbl_text:"Texto (Acentos Soportados)",btn_3mf:"Exportar .3MF",btn_stl:"Exportar .STL",btn_add_kit:"+ Añadir al Kit",lbl_kit:"Constructor Visual de Kit (rectpack)",btn_clr_kit:"Limpiar Kit",btn_kit_3mf:"Exportar Kit (.3MF)",btn_kit_stl:"Exportar Kit (.STL)"},
+  en:{lbl_part:"1. Spare Part Studio (16 Tools)",lbl_recipes:"1-Click Fixes:",btn_plate_kit:"Plate Kit",btn_projects:"Projects",btn_refresh:"Refresh 3D",lbl_qty:"Plate Qty",lbl_tol_pro:"2. Fit & Tolerance Pro",btn_fit_ring:"Test Fit Ring",lbl_ribs:"Reinforcement / Grip Ribs",lbl_pers:"3. Personalization / Label (AMS)",lbl_mode:"Label Mode",lbl_depth:"Depth (mm)",lbl_text:"Text (Full Accents Supported)",btn_3mf:"Export .3MF",btn_stl:"Export .STL",btn_add_kit:"+ Add to Plate Kit",lbl_kit:"Visual Repair Plate Kit Builder (MaxRects)",btn_clr_kit:"Clear Kit",btn_kit_3mf:"Export Nested Kit (.3MF)",btn_kit_stl:"Export Nested Kit (.STL)",s_leg:"Chair / Table Leg Cap & Tube Plug",s_pin:"Cabinet Shelf Pins (Batch 1-12x)",s_hdl:"Cabinet / Drawer Handle Pull",s_brk:"Wardrobe Rail / Bed Slat Bracket",s_shim:"Furniture Leveler Shims (Batch 1-6x)",s_door:"Door Stop Wedge (Anti-Slip)",s_curt:"Curtain Rod Bracket / Track Rings",s_clip:"Picture Frame / Mirror Clips (2-8x)",s_grom:"Desk Cable Grommet (2-Piece Ring + Lid)",s_pwr:"Power Strip / Router Mount (Pair)",s_cbl:"Under-Desk Cable Clip / J-Channel",s_sink:"Sink / Shower Drain Strainer",s_tlt:"Toilet Seat Bumper Pads (1-4x)",s_knob:"Appliance / Stove Replacement Knob",s_vac:"Vacuum / Hose Cone Adapter",s_cup:"Car Cup Holder Adapter (Stanley/Bottle)"},
+  pt:{lbl_part:"1. Estúdio de Reparos (16 Peças)",lbl_recipes:"Reparos 1-Clique:",btn_plate_kit:"Kit de Mesa",btn_projects:"Projetos",btn_refresh:"Atualizar 3D",lbl_qty:"Qtd. Mesa",lbl_tol_pro:"2. Ajuste e Tolerância Pro",btn_fit_ring:"Anel de Teste",lbl_ribs:"Aletas / Ranhuras Antiderrap.",lbl_pers:"3. Personalização / Rótulo (AMS)",lbl_mode:"Modo do Rótulo",lbl_depth:"Profund. (mm)",lbl_text:"Texto (Suporte a Acentos)",btn_3mf:"Exportar .3MF",btn_stl:"Exportar .STL",btn_add_kit:"+ Adicionar ao Kit",lbl_kit:"Montador Visual de Kit na Mesa (MaxRects)",btn_clr_kit:"Limpar Kit",btn_kit_3mf:"Exportar Kit (.3MF)",btn_kit_stl:"Exportar Kit (.STL)",s_leg:"Pé de Cadeira / Ponteira de Tubo",s_pin:"Pinos de Prateleira (Lote 1-12x)",s_hdl:"Puxador de Gaveta / Armário",s_brk:"Suporte Varão / Ripa de Cama",s_shim:"Calços Niveladores de Móveis (1-6x)",s_door:"Calço de Porta Antiderrapante",s_curt:"Suporte de Cortina / Argolas",s_clip:"Presilhas de Quadro / Espelho (2-8x)",s_grom:"Passa-Fio de Mesa (Anel + Tampa)",s_pwr:"Suporte Régua / Roteador (Par)",s_cbl:"Clipe / Calha de Cabos Sob a Mesa",s_sink:"Ralo de Pia / Chuveiro Sob Medida",s_tlt:"Batedor de Assento Sanitário (1-4x)",s_knob:"Botão de Fogão / Eletrodoméstico",s_vac:"Adaptador de Mangueira de Aspirador",s_cup:"Adaptador Porta-Copos Carro (Stanley)"},
+  es:{lbl_part:"1. Estudio de Repuestos (16 Herramientas)",lbl_recipes:"Soluciones 1-Clic:",btn_plate_kit:"Kit de Cama",btn_projects:"Proyectos",btn_refresh:"Actualizar 3D",lbl_qty:"Cant. Cama",lbl_tol_pro:"2. Ajuste y Tolerancia Pro",btn_fit_ring:"Anillo de Prueba",lbl_ribs:"Nervios / Agarre Antidesl.",lbl_pers:"3. Personalización / Texto (AMS)",lbl_mode:"Modo de Texto",lbl_depth:"Profund. (mm)",lbl_text:"Texto (Acentos Soportados)",btn_3mf:"Exportar .3MF",btn_stl:"Exportar .STL",btn_add_kit:"+ Añadir al Kit",lbl_kit:"Constructor Visual de Kit (MaxRects)",btn_clr_kit:"Limpiar Kit",btn_kit_3mf:"Exportar Kit (.3MF)",btn_kit_stl:"Exportar Kit (.STL)"},
   de:{lbl_part:"1. Ersatzteil-Studio (16 Werkzeuge)",lbl_recipes:"1-Klick-Fixes:",btn_plate_kit:"Druckbett-Set",btn_projects:"Projekte",btn_refresh:"3D aktualisieren",lbl_qty:"Anzahl",lbl_tol_pro:"2. Passung & Toleranz Pro",btn_fit_ring:"Pass-Testring",lbl_ribs:"Verstärkung / Rutschschutz",lbl_pers:"3. Beschriftung / AMS",lbl_mode:"Modus",lbl_depth:"Tiefe (mm)",lbl_text:"Text (Umlaute unterstützt)",btn_3mf:".3MF exportieren",btn_stl:".STL exportieren",btn_add_kit:"+ Zum Set",lbl_kit:"Visueller Druckbett-Kit-Builder",btn_clr_kit:"Set leeren",btn_kit_3mf:"Set (.3MF)",btn_kit_stl:"Set (.STL)"},
   fr:{lbl_part:"1. Studio Réparation (16 Outils)",lbl_recipes:"Fixes 1-Clic:",btn_plate_kit:"Kit Plateau",btn_projects:"Projets",btn_refresh:"Actualiser 3D",lbl_qty:"Qté Plateau",lbl_tol_pro:"2. Tolérance & Ajustement Pro",btn_fit_ring:"Anneau Test",lbl_ribs:"Nervures / Antidérapant",lbl_pers:"3. Personnalisation / AMS",lbl_mode:"Mode Texte",lbl_depth:"Profond. (mm)",lbl_text:"Texte (Accents supportés)",btn_3mf:"Exporter .3MF",btn_stl:"Exporter .STL",btn_add_kit:"+ Ajouter au Kit",lbl_kit:"Constructeur Visuel de Kit Plateau",btn_clr_kit:"Vider le Kit",btn_kit_3mf:"Exporter Kit (.3MF)",btn_kit_stl:"Exporter Kit (.STL)"},
-  zh:{lbl_part:"1. 家居维修替换件 (16 合 1)",lbl_recipes:"一键方案:",btn_plate_kit:"热床套件",btn_projects:"项目管理",btn_refresh:"刷新 3D",lbl_qty:"数量",lbl_tol_pro:"2. 精密公差 Pro",btn_fit_ring:"公差测试环",lbl_ribs:"加强筋 / 防滑纹",lbl_pers:"3. 个性化文字 / 多色 AMS",lbl_mode:"文字模式",lbl_depth:"深度 (mm)",lbl_text:"标签文字",btn_3mf:"导出 .3MF",btn_stl:"导出 .STL",btn_add_kit:"+ 加入套件",lbl_kit:"可视化热床排布套件 (rectpack)",btn_clr_kit:"清空套件",btn_kit_3mf:"导出套件 (.3MF)",btn_kit_stl:"导出套件 (.STL)"},
-  ja:{lbl_part:"1. 家庭修理パーツ (16種)",lbl_recipes:"1クリック設定:",btn_plate_kit:"プレートキット",btn_projects:"プロジェクト",btn_refresh:"3D更新",lbl_qty:"個数",lbl_tol_pro:"2. 公差・フィット Pro",btn_fit_ring:"テストリング",lbl_ribs:"補強リブ・滑り止め",lbl_pers:"3. 文字入れ / マルチカラー AMS",lbl_mode:"ラベルモード",lbl_depth:"深さ (mm)",lbl_text:"ラベル文字",btn_3mf:".3MF 出力",btn_stl:".STL 出力",btn_add_kit:"+ キット追加",lbl_kit:"ビジュアル配置キット (rectpack)",btn_clr_kit:"クリア",btn_kit_3mf:"キット (.3MF)",btn_kit_stl:"キット (.STL)"}
+  zh:{lbl_part:"1. 家居维修替换件 (16 合 1)",lbl_recipes:"一键方案:",btn_plate_kit:"热床套件",btn_projects:"项目管理",btn_refresh:"刷新 3D",lbl_qty:"数量",lbl_tol_pro:"2. 精密公差 Pro",btn_fit_ring:"公差测试环",lbl_ribs:"加强筋 / 防滑纹",lbl_pers:"3. 个性化文字 / 多色 AMS",lbl_mode:"文字模式",lbl_depth:"深度 (mm)",lbl_text:"标签文字",btn_3mf:"导出 .3MF",btn_stl:"导出 .STL",btn_add_kit:"+ 加入套件",lbl_kit:"可视化热床排布套件 (MaxRects)",btn_clr_kit:"清空套件",btn_kit_3mf:"导出套件 (.3MF)",btn_kit_stl:"导出套件 (.STL)"},
+  ja:{lbl_part:"1. 家庭修理パーツ (16種)",lbl_recipes:"1クリック設定:",btn_plate_kit:"プレートキット",btn_projects:"プロジェクト",btn_refresh:"3D更新",lbl_qty:"個数",lbl_tol_pro:"2. 公差・フィット Pro",btn_fit_ring:"テストリング",lbl_ribs:"補強リブ・滑り止め",lbl_pers:"3. 文字入れ / マルチカラー AMS",lbl_mode:"ラベルモード",lbl_depth:"深さ (mm)",lbl_text:"ラベル文字",btn_3mf:".3MF 出力",btn_stl:".STL 出力",btn_add_kit:"+ キット追加",lbl_kit:"ビジュアル配置キット (MaxRects)",btn_clr_kit:"クリア",btn_kit_3mf:"キット (.3MF)",btn_kit_stl:"キット (.STL)"}
 };
 
 const PRESETS = {
@@ -2400,7 +2514,8 @@ function applyLang(lc){
   const d = I18N[lc] || I18N.en;
   document.querySelectorAll("[data-i18n]").forEach(el => {
     const k = el.getAttribute("data-i18n");
-    if (d[k]) el.textContent = d[k];
+    const val = d[k] || (I18N.en && I18N.en[k]);
+    if (val) el.textContent = val;
   });
 }
 
@@ -3111,7 +3226,8 @@ document.getElementById("inImportFile").onchange = e => {
 
 const ls = document.getElementById("langSel");
 (function initTheme(){
-  const saved = localStorage.getItem("orca_home_repair_theme");
+  let saved = null;
+  try { saved = localStorage.getItem("orca_home_repair_theme"); } catch (e) {}
   const sysLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
   const applyT = (t) => {
     document.documentElement.setAttribute("data-theme", t);
@@ -3122,7 +3238,7 @@ const ls = document.getElementById("langSel");
   const bt = document.getElementById("btnTheme");
   if (bt) bt.addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
-    localStorage.setItem("orca_home_repair_theme", next);
+    try { localStorage.setItem("orca_home_repair_theme", next); } catch (e) {}
     applyT(next);
   });
 })();

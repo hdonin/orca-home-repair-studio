@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.1] - 2026-12-25
+### Fixed
+- **Windows 11 / OrcaSlicer 2.5.4 Activation Reliability**: Replaced the legacy `rectpack` sdist-only dependency with a built-in pure-Python **MaxRects-BSSF** 2D plate nesting engine (same packing algorithm, rotation + multi-plate support, zero build step during `uv` activation).
+- Pinned `manifold3d<4` for forward compatibility.
+
 All notable changes to **Orca Home Repair & Spare Parts Studio** are documented in this file.
 
 ## [1.6.0] - 2026-12-23

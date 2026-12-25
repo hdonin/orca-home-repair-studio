@@ -22,7 +22,7 @@ Generate watertight (`0 open edges`), precision-fit household spare parts across
 15. **Under-Desk Cable Combs & J-Channels**
 16. **Picture Frame & Mirror Z-Clips**
 
-## What's New in v1.6.0
+## What's New in v1.6.1
 - **Automatic Filament Colors & Bed Centering:** Exported `.3mf` files open centered on your active build plate with your chosen filament colors applied automatically.
 - **Light & Dark Theme Switcher + Auto Language:** Instant Light/Dark toggle plus automatic detection of your OrcaSlicer theme and language.
 - **Cleaner Text & Icon Cutouts:** Hollow letters (`O`, `A`, `B`, `R`, `8`, `0`) and icons extrude cleanly with zero mesh errors.
